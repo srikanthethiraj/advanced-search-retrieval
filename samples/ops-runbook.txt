@@ -1,0 +1,79 @@
+Operations Runbook — Common Alerts and Responses
+
+Alert: High API Latency (p99 > 2 seconds)
+
+Severity: Warning (auto-escalates to Critical after 10 minutes)
+Dashboard: API Latency Dashboard
+First responder: On-call engineer
+
+Steps:
+1. Check the API Latency dashboard in Datadog. Identify which service and endpoint is slow.
+2. Check the Database Connection Pool dashboard. If connections are near the max (200), the database is the bottleneck. Scale up the read replica or kill long-running queries.
+3. Check Redis Cache Hit Rate. If it dropped below 80%, the cache may have been flushed or a deployment changed cache keys. Verify cache is populated.
+4. Check recent deployments. If a deployment happened in the last hour, consider rolling back.
+5. If none of the above, check for upstream dependency issues (third-party APIs, DNS resolution).
+
+Resolution: Most latency spikes are caused by database connection exhaustion or cache misses after deployment. Restarting the PgBouncer pool usually resolves connection issues.
+
+Alert: Error Rate Spike (> 1% of requests returning 5xx)
+
+Severity: Critical
+Dashboard: Error Rate by Service
+First responder: On-call engineer
+
+Steps:
+1. Check Error Rate by Service dashboard. Identify which service is throwing errors.
+2. Check the service logs in CloudWatch. Look for stack traces or error messages.
+3. If errors started after a deployment, roll back immediately using the deployment dashboard.
+4. If errors are in the payment service, check the payment provider status page. We've seen Stripe outages cause cascading 5xx errors.
+5. If errors are in the order service, check the SQS dead letter queue. Messages may be failing to process.
+
+Resolution: Most error spikes are deployment-related. Roll back first, investigate second. If it's a third-party dependency, enable the circuit breaker for that service.
+
+Alert: Database CPU > 80%
+
+Severity: Warning
+Dashboard: RDS Performance Dashboard
+First responder: On-call engineer
+
+Steps:
+1. Check RDS Performance Insights for the top queries consuming CPU.
+2. Look for missing indexes — a full table scan on a large table can spike CPU.
+3. Check if a reporting query is running on the primary instead of the read replica. Kill it and redirect to the replica.
+4. If CPU is sustained above 80% for more than 30 minutes, scale up the instance class temporarily.
+
+Resolution: Usually caused by a new query without proper indexing or a reporting job hitting the primary. Add the missing index or redirect the query.
+
+Alert: Redis Memory Usage > 90%
+
+Severity: Warning
+Dashboard: ElastiCache Dashboard
+First responder: On-call engineer
+
+Steps:
+1. Check which key patterns are consuming the most memory using Redis MEMORY USAGE command.
+2. Check if TTLs are set correctly. Keys without TTL will accumulate indefinitely.
+3. If a specific cache pattern is growing unexpectedly, check the service that writes those keys.
+4. As a temporary fix, increase the maxmemory-policy to allkeys-lru to evict least recently used keys.
+
+Resolution: Usually caused by a code change that writes keys without TTL or a traffic spike that fills the cache faster than eviction. Fix the TTL in code and the memory will stabilize.
+
+Alert: SQS Dead Letter Queue Messages > 0
+
+Severity: Warning
+Dashboard: SQS Dashboard
+First responder: On-call engineer
+
+Steps:
+1. Check which queue's DLQ has messages. Each service has its own DLQ.
+2. Read the DLQ messages to understand the failure. Common causes: malformed message, downstream service unavailable, schema mismatch after deployment.
+3. If the messages are recoverable, fix the issue and redrive the messages from the DLQ back to the main queue.
+4. If the messages are not recoverable (e.g., duplicate orders), archive them and notify the affected team.
+
+Resolution: DLQ messages usually indicate a deployment broke message processing. Fix the consumer, then redrive.
+
+Escalation Policy
+
+If you can't resolve an alert within 15 minutes, escalate to the team lead. If the team lead can't resolve within 30 minutes, escalate to the engineering manager. For customer-facing outages lasting more than 30 minutes, notify the VP of Engineering and start an incident channel in Slack.
+
+After every Critical alert, write a brief incident report in the incidents repository within 24 hours. Include: what happened, timeline, root cause, and action items to prevent recurrence.

@@ -1,0 +1,35 @@
+Engineering Onboarding Guide
+
+Welcome to the engineering team. This guide covers everything you need to get productive in your first two weeks.
+
+Development Environment Setup
+
+Clone the main monorepo from GitHub. You'll need access to the acme-platform organization — ask your manager to add you if you don't have it. Install Docker Desktop and ensure you have at least 16GB of RAM allocated. Our local development stack runs PostgreSQL, Redis, and Elasticsearch in containers.
+
+Run the setup script: ./scripts/dev-setup.sh. This installs dependencies, seeds the local database, and starts all services. The first run takes about 15 minutes. After that, ./scripts/dev-start.sh brings everything up in under a minute.
+
+Deployment Process
+
+We deploy to production twice a day — 10 AM and 3 PM Central. All changes go through the standard PR review process. At least two approvals are required, and CI must pass. The deployment pipeline runs in three stages: staging (automatic on merge to main), canary (10% traffic for 30 minutes), and full rollout.
+
+If something goes wrong during canary, the pipeline automatically rolls back. If you need to manually roll back after full rollout, use the Rollback button in the deployment dashboard or run ./scripts/rollback.sh with the previous release tag.
+
+Hotfixes bypass the normal schedule. Create a branch from the latest release tag, get one approval, and deploy directly to production using the hotfix pipeline.
+
+Database Access
+
+Production database access requires a VPN connection and an approved access request through the security portal. Read-only access is granted by default for all engineers. Write access requires manager approval and is logged.
+
+For local development, the seeded database has sample data for all major entities. Never copy production data to your local machine — use the data generator instead: ./scripts/generate-test-data.sh.
+
+Monitoring and Alerts
+
+We use Datadog for monitoring and PagerDuty for alerting. Your on-call rotation starts after your first month. The runbook for common alerts is in the ops-runbooks repository.
+
+Key dashboards to bookmark: API Latency (p50, p95, p99), Error Rate by Service, Database Connection Pool, and Redis Cache Hit Rate. If any of these go red, check the runbook before escalating.
+
+Communication
+
+Engineering standup is at 9:30 AM Central on Slack. Post your update in the #eng-standup channel by 9:30 — no meeting required unless there's a blocker. Architecture decisions go through the ADR process — create a new doc in the architecture-decisions repo using the template.
+
+For questions, ask in #eng-help first. Most questions have been answered before and someone will point you to the right doc. If you can't find an answer, that's a signal we need to write one — and you're the best person to do it since you just experienced the gap.

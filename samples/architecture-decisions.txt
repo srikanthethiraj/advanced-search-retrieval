@@ -1,0 +1,41 @@
+Architecture Decision Records
+
+ADR-001: Use PostgreSQL as Primary Database
+
+Status: Accepted
+Date: 2024-03-15
+Context: We need a primary database for the platform. Options considered were PostgreSQL, MySQL, and DynamoDB.
+Decision: PostgreSQL with RDS. It supports JSON columns for flexible schemas, has strong indexing capabilities, and our team has deep expertise. DynamoDB was considered for high-throughput tables but rejected for the primary store because our access patterns require complex joins.
+Consequences: We accept the operational overhead of managing RDS instances. Connection pooling is critical — we use PgBouncer with a max of 200 connections per instance. Read replicas handle reporting queries.
+
+ADR-002: Microservices Over Monolith
+
+Status: Accepted
+Date: 2024-04-01
+Context: The monolith was becoming difficult to deploy and scale independently. A single slow endpoint would block the entire deployment pipeline.
+Decision: Split into domain-bounded microservices communicating via REST APIs and async events through SQS. Each service owns its database schema.
+Consequences: Increased operational complexity. We need service discovery, distributed tracing (X-Ray), and careful API versioning. The tradeoff is worth it for independent deployability and team autonomy.
+
+ADR-003: Event-Driven Architecture for Order Processing
+
+Status: Accepted
+Date: 2024-05-20
+Context: Order processing involves multiple services — inventory, payment, shipping, notifications. Synchronous calls created tight coupling and cascading failures.
+Decision: Use SQS queues and SNS topics for inter-service communication in the order pipeline. Each service publishes events when its work is done. Downstream services subscribe to relevant topics.
+Consequences: Eventually consistent. Order status may take a few seconds to propagate across all services. We added a status aggregator service that polls all services and provides a unified order status API. Dead letter queues handle failed messages with automated retry.
+
+ADR-004: Redis for Session Management and Caching
+
+Status: Accepted
+Date: 2024-06-10
+Context: API response times were increasing as traffic grew. Database queries for frequently accessed data (user profiles, product catalogs) were the bottleneck.
+Decision: ElastiCache Redis cluster with read replicas. Cache user sessions (TTL 24 hours), product catalog (TTL 1 hour), and API response caches (TTL 5 minutes). Cache invalidation uses a write-through pattern for sessions and time-based expiry for everything else.
+Consequences: Added complexity in cache invalidation. Stale data is possible for up to the TTL duration. We accept this tradeoff for the 10x improvement in p95 latency. Redis cluster requires monitoring for memory usage and eviction rates.
+
+ADR-005: Canary Deployments for Production Safety
+
+Status: Accepted
+Date: 2024-07-15
+Context: A bad deployment took down the checkout flow for 45 minutes. We need a safer deployment strategy.
+Decision: Three-stage deployment pipeline — staging (full test suite), canary (10% traffic for 30 minutes with automated rollback on error rate spike), and full rollout. CloudWatch alarms trigger automatic rollback if error rate exceeds 1% or p99 latency exceeds 2 seconds during canary.
+Consequences: Deployments take longer (30+ minutes for canary). We accept this for the safety guarantee. Hotfix pipeline bypasses canary for critical fixes with manual approval.
